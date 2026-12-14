@@ -16,6 +16,7 @@ export interface RoomState {
   you: Seat;
   names: [string, string];
   presence: [boolean, boolean];
+  bots?: [boolean, boolean];
   first: Seat;
   rematch: [boolean, boolean];
   over: { winner: Seat | null } | null;
@@ -57,6 +58,7 @@ export interface RoomSession {
   rematch: (ok: boolean) => void;
   rename: (name: string) => void;
   poke: (sticker: string) => void;
+  summonBot: () => Promise<{ ok?: boolean; error?: string }>;
   leave: () => void;
   pokes: { id: number; from: Seat; sticker: string }[];
   fx: { id: number; type: string; seat?: Seat }[];
@@ -156,6 +158,7 @@ export function useRoomSession(code: string | null, opts: { createGame?: string;
     rematch: (ok) => socket.emit('rematch', ok),
     rename: (n) => socket.emit('rename', n),
     poke: (sticker) => socket.emit('poke', sticker, () => {}),
+    summonBot: () => send('room:bot', {}),
     leave,
     pokes,
     fx,

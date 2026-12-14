@@ -1,9 +1,11 @@
-// 房间管理：4 位房间码、断线 30s 保护、重连令牌、再战换先
+// 房间管理：4 位房间码、断线 30s 保护、重连令牌、再战换先、AI 水獭陪玩
 import { makeCode, makeToken } from './util.mjs';
 import { GAMES } from './games/index.mjs';
+import * as botBrains from './bot.mjs';
 
 const DISCONNECT_GRACE_MS = 30_000;
 const ROOM_TTL_MS = 2 * 60 * 60_000; // 空房最长保留
+const rnd = (a, b) => a + Math.random() * (b - a);
 
 export class RoomManager {
   constructor(io) {
@@ -100,8 +102,54 @@ export class RoomManager {
   move(socketId, payload) {
     const ref = this.sockets.get(socketId);
     const room = ref && this.rooms.get(ref.code);
-    if (!room || room.phase !== 'playing') return { error: 'not-playing' };
-    const r = room.engine.move(room.state, ref.seat, payload);
+    if (!room) return { error: 'not-playing' };
+    return this.moveRaw(room, ref.seat, payload);
+  }
+
+  setRematch(socketId, ok) {
+    const ref = this.sockets.get(socketId);
+    const room = ref && this.rooms.get(ref.code);
+    if (!room || room.phase !== 'over') return { error: 'not-over' };
+    return this.setRematchBySeat(room, ref.seat, ok);
+  }
+
+  setRematchBySeat(room, seat, ok) {
+    if (room.phase !== 'over') return { error: 'not-over' };
+    room.rematch[seat] = !!ok;
+    if (room.rematch[0] && room.rematch[1]) {
+      room.lastRoundFirst = room.first;
+      room.first = 1 - room.first; // 先手轮换
+      room.state = room.engine.create({ first: room.first });
+      room.phase = 'playing';
+      room.overAt = null;
+      room.rematch = [false, false];
+      room.botOverArmed = false;
+      this.startTick(room);
+    }
+    this.sync(room);
+    return { ok: true };
+  }
+
+  // AI 水獭入座（等待室、座位 1）
+  addBot(code) {
+    const room = this.rooms.get(String(code || '').toUpperCase());
+    if (!room) return { error: 'not-found' };
+    if (room.phase !== 'waiting') return { error: 'not-waiting' };
+    if (room.players[1]) return { error: 'full' };
+    if (!botBrains.supports(room.gameId)) return { error: 'no-bot' };
+    room.players[1] = { token: 'bot', name: botBrains.BOT_NAME, socketId: null, present: true, isBot: true, disconnectTimer: null };
+    room.hasBot = true;
+    room.botState = {};
+    room.botTimer = null;
+    this.startIfReady(room);
+    this.sync(room);
+    return { ok: true };
+  }
+
+  // 统一的按座位落子入口（人类走 socket 包装，AI 直调）
+  moveRaw(room, seat, payload) {
+    if (room.phase !== 'playing') return { error: 'not-playing' };
+    const r = room.engine.move(room.state, seat, payload);
     if (r.error) return r;
     if (room.state.over && !room.overAt) {
       room.phase = 'over';
@@ -117,22 +165,94 @@ export class RoomManager {
     return r;
   }
 
-  setRematch(socketId, ok) {
-    const ref = this.sockets.get(socketId);
-    const room = ref && this.rooms.get(ref.code);
-    if (!room || room.phase !== 'over') return { error: 'not-over' };
-    room.rematch[ref.seat] = !!ok;
-    if (room.rematch[0] && room.rematch[1]) {
-      room.lastRoundFirst = room.first;
-      room.first = 1 - room.first; // 先手轮换
-      room.state = room.engine.create({ first: room.first });
-      room.phase = 'playing';
-      room.overAt = null;
-      room.rematch = [false, false];
-      this.startTick(room);
+  scheduleBot(room, fn, delay, phaseOk = 'playing') {
+    if (room.botTimer) clearTimeout(room.botTimer);
+    room.botTimer = setTimeout(() => {
+      room.botTimer = null;
+      if (this.rooms.get(room.code) !== room) return;
+      if (room.phase !== phaseOk) return;
+      fn();
+    }, delay);
+  }
+
+  // AI 水獭的行为调度：每次状态广播后检查一次（动作全部经 setTimeout，无递归）
+  botTick(room) {
+    if (!room.hasBot) return;
+    const seatIdx = room.players.findIndex(p => p?.isBot);
+    if (seatIdx < 0) return;
+
+    if (room.phase === 'over') {
+      if (room.botOverArmed) return;
+      room.botOverArmed = true;
+      const winner = room.state?.over?.winner;
+      // 终局贴纸 + 自动接受再战
+      this.emitSeat(room, 1 - seatIdx, 'poke', {
+        from: seatIdx,
+        sticker: winner === null ? 'ok' : winner === seatIdx ? 'party' : 'sad',
+      });
+      this.scheduleBot(room, () => this.setRematchBySeat(room, seatIdx, true), rnd(1300, 2500), 'over');
+      return;
     }
-    this.sync(room);
-    return { ok: true };
+    if (room.phase !== 'playing' || !room.state) return;
+
+    const g = room.gameId;
+    const view = () => (room.engine.view ? room.engine.view(room.state, seatIdx) : room.state);
+
+    if (g === 'reaction') {
+      const plan = botBrains.reactionPlan(view(), room.botState);
+      if (plan) this.scheduleBot(room, () => this.moveRaw(room, seatIdx, plan.payload), plan.delay);
+      return;
+    }
+    if (g === 'puzzle') {
+      botBrains.puzzlePlan(view(), room.botState);
+      if (room.botState.pz && !room.botTimer) {
+        this.scheduleBot(room, () => {
+          const payload = botBrains.puzzleStep(room.engine.view(room.state, seatIdx), room.botState);
+          if (payload) this.moveRaw(room, seatIdx, payload);
+        }, rnd(270, 430));
+      }
+      return;
+    }
+
+    // 海战布阵不受回合限制（双方各自独立布阵）
+    if (g === 'battleship' && room.state.phase === 'placing') {
+      if (!room.state.placed[seatIdx]) this.scheduleBot(room, () => this.moveRaw(room, seatIdx, { type: 'random' }), rnd(900, 1900));
+      return;
+    }
+
+    if (room.state.turn !== seatIdx) return;
+    if (room.botTimer) return;
+
+    if (g === 'battleship' && room.state.phase !== 'battle') return;
+    if (g === 'memory') {
+      if (!room.botState.mem) room.botState.mem = { known: new Map() };
+      if (room.state.pending) return;
+      if (room.state.flip.length === 1) {
+        const first = room.state.flip[0];
+        this.scheduleBot(room, () => {
+          const i = botBrains.memorySecond(room.engine.view(room.state, seatIdx), seatIdx, room.botState.mem, first);
+          if (i !== null && i !== undefined) this.moveRaw(room, seatIdx, { i });
+        }, rnd(450, 850));
+      } else if (!room.state.flip.length) {
+        this.scheduleBot(room, () => {
+          const i = botBrains.memoryFlip(room.engine.view(room.state, seatIdx), seatIdx, room.botState.mem);
+          if (i !== null && i !== undefined) this.moveRaw(room, seatIdx, { i });
+        }, rnd(700, 1500));
+      }
+      return;
+    }
+
+    // 五子棋 / 四子连线 / 终极井字棋 / 海战对射
+    const shotDelay = g === 'battleship' ? rnd(500, 1100) : rnd(750, 1650);
+    this.scheduleBot(room, () => {
+      const v = view();
+      let payload = null;
+      if (g === 'gomoku') payload = botBrains.gomokuMove(v, seatIdx);
+      else if (g === 'connect4') payload = botBrains.connect4Move(v, seatIdx);
+      else if (g === 'uttt') payload = botBrains.utttMove(v, seatIdx);
+      else if (g === 'battleship') payload = botBrains.battleshipMove(v, seatIdx);
+      if (payload) this.moveRaw(room, seatIdx, payload);
+    }, shotDelay);
   }
 
   rename(socketId, name) {
@@ -184,6 +304,7 @@ export class RoomManager {
     const room = this.rooms.get(code);
     if (!room) return;
     this.stopTick(room);
+    if (room.botTimer) clearTimeout(room.botTimer);
     for (const p of room.players) {
       if (p?.disconnectTimer) clearTimeout(p.disconnectTimer);
     }
@@ -215,12 +336,14 @@ export class RoomManager {
         you: seat,
         names: [room.players[0]?.name ?? '', room.players[1]?.name ?? ''],
         presence: [!!room.players[0]?.present, !!room.players[1]?.present],
+        bots: [!!room.players[0]?.isBot, !!room.players[1]?.isBot],
         first: room.first,
         rematch: room.rematch,
         over: room.state?.over ?? null,
         data,
       });
     }
+    this.botTick(room);
   }
 
   broadcast(room, msg) {

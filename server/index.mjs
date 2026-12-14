@@ -66,6 +66,13 @@ io.on('connection', (socket) => {
     ack({ ok: true, code: r.code, seat: r.seat, token: r.token });
   });
 
+  socket.on('room:bot', (_payload, ack = () => {}) => {
+    const ref = bound;
+    const room = ref && rooms.rooms.get(ref.code);
+    if (!room) return ack({ error: 'not-found' });
+    ack(rooms.addBot(room.code));
+  });
+
   socket.on('room:rejoin', ({ code, token, name } = {}, ack = () => {}) => {
     const r = rooms.rejoin(String(code), String(token));
     if (r.error) return ack({ error: r.error });

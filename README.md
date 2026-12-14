@@ -19,6 +19,15 @@ Two-player real-time games suite for [TalkOtter](https://talkotter.com) — 8 ha
 
 All game logic is **server-authoritative** (Socket.IO): hidden info (memory card faces, battleship fleets, secret words) never reaches the opponent's client.
 
+## AI Otter (auto companion)
+
+Don't have a friend around? Hit **Summon AI Otter** in the waiting room — an AI otter takes seat two and plays all games except Draw & Guess (no vision, no fake guessing — honest by design).
+
+- Server-authoritative bots run on the same masked views a human client would get: the memory bot can't peek at the deck, the battleship bot can't see your fleet.
+- Human-like pacing (0.5–1.7s "thinking"), sampled reaction times (240–420ms), occasional false starts / wrong-color taps, memory with a 30% forget rate.
+- End of match: the bot sends a sticker (party / sad / ok) and auto-accepts the rematch.
+- Brains: gomoku pattern heuristics · connect4 alpha-beta minimax (depth 5) · ultimate TTT weighted evaluation · battleship hunt/target + parity sweep · memory known-pair lookup · sliding puzzle BFS at human pace.
+
 ## Architecture
 
 ```

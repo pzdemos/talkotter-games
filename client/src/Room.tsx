@@ -120,7 +120,7 @@ function RoomLive({
       {/* 主舞台 */}
       <main className="flex-1 mx-auto w-full max-w-3xl px-3 sm:px-4 py-4 flex flex-col">
         {state.phase === 'waiting' ? (
-          <WaitingRoom state={state} name={name} setName={setName} />
+          <WaitingRoom state={state} session={session} name={name} setName={setName} />
         ) : state.phase === 'closed' ? (
           <div className="flex-1 grid place-items-center">
             <ErrorCard message={t('roomClosedLeft')} />
@@ -175,8 +175,9 @@ function PlayersStrip({ state }: { state: RoomState }) {
   const { t } = useLang();
   const chips = ([0, 1] as Seat[]).map((seat) => {
     const me = seat === state.you;
-    const nm = state.names[seat] || `P${seat + 1}`;
-    return { seat, me, nm, present: state.presence[seat] };
+    const isBot = !!state.bots?.[seat];
+    const nm = isBot ? t('botName') : (state.names[seat] || `P${seat + 1}`);
+    return { seat, me, nm, present: state.presence[seat], isBot };
   });
   return (
     <div className="mx-auto w-full max-w-3xl px-3 sm:px-4 pt-2.5">
@@ -195,6 +196,11 @@ function PlayersStrip({ state }: { state: RoomState }) {
             >
               <SeatDot seat={c.seat} />
               <span className="truncate text-[12.5px] font-semibold text-stone-700 dark:text-stone-200">{c.nm}</span>
+              {c.isBot && (
+                <span className="shrink-0 rounded-full bg-amber-500/15 dark:bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-700 dark:text-amber-300">
+                  AI
+                </span>
+              )}
               {c.me && (
                 <span className="shrink-0 rounded-full bg-primary-500/15 dark:bg-primary-400/20 px-1.5 py-0.5 text-[9px] font-bold text-primary-700 dark:text-primary-300">
                   {t('you')}
@@ -217,7 +223,7 @@ function PlayersStrip({ state }: { state: RoomState }) {
   );
 }
 
-function WaitingRoom({ state, name, setName }: { state: RoomState; name: string; setName: (n: string) => void }) {
+function WaitingRoom({ state, session, name, setName }: { state: RoomState; session: ReturnType<typeof useRoomSession>; name: string; setName: (n: string) => void }) {
   const { t } = useLang();
   const [copied, setCopied] = useState(false);
   const joined = state.presence[0] && state.presence[1];
@@ -260,6 +266,16 @@ function WaitingRoom({ state, name, setName }: { state: RoomState; name: string;
             <Btn kind="ghost" className="flex-1" onClick={share}>{copied ? t('copied') : t('copyLink')}</Btn>
             <Btn kind="ghost" size="md" onClick={() => { navigator.clipboard?.writeText(state.code); }}>{t('roomCode')}</Btn>
           </div>
+
+          {/* AI 陪玩 */}
+          {state.gameId === 'drawguess' ? (
+            <p className="mt-4 text-center text-[11.5px] text-stone-400 dark:text-stone-500">{t('noBotGame')}</p>
+          ) : !joined && (
+            <div className="mt-4">
+              <Btn kind="amber" className="w-full" onClick={() => session.summonBot().then(() => void 0)}>{t('summonBot')}</Btn>
+              <p className="mt-1.5 text-center text-[11px] text-stone-400 dark:text-stone-500">{t('summonHint')}</p>
+            </div>
+          )}
 
           {/* 名字 */}
           <div className="mt-5 text-left">
@@ -392,6 +408,9 @@ function GameOverPanel({ state, session }: { state: RoomState; session: ReturnTy
             </Btn>
             <Btn kind="quiet" size="sm" onClick={session.leave}>{t('changeGame')}</Btn>
           </div>
+          {state.bots?.[state.you === 0 ? 1 : 0] && bothReady && (
+            <p className="mt-3 text-center text-[11px] text-stone-400 dark:text-stone-500">{t('botRematch')}</p>
+          )}
         </div>
       </div>
     </div>
