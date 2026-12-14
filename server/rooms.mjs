@@ -214,6 +214,20 @@ export class RoomManager {
       return;
     }
 
+    // 实时游戏不走回合检查（双方任意时刻可动）
+    if (g === 'mines' || g === 'twentyfour' || g === 'whack' || g === 'wordduel' || g === 'rps') {
+      if (room.botTimer) return;
+      const v = view();
+      let plan = null;
+      if (g === 'mines') plan = botBrains.minesPlan(v, room.botState);
+      else if (g === 'twentyfour') plan = botBrains.twentyfourPlan(v, room.botState);
+      else if (g === 'whack') plan = botBrains.whackPlan(v, room.botState);
+      else if (g === 'wordduel') plan = botBrains.wordduelPlan(v, seatIdx, room.botState);
+      else if (g === 'rps') plan = botBrains.rpsHand(v, seatIdx, room.botState);
+      if (plan) this.scheduleBot(room, () => this.moveRaw(room, seatIdx, plan.payload), plan.delay);
+      return;
+    }
+
     // 海战布阵不受回合限制（双方各自独立布阵）
     if (g === 'battleship' && room.state.phase === 'placing') {
       if (!room.state.placed[seatIdx]) this.scheduleBot(room, () => this.moveRaw(room, seatIdx, { type: 'random' }), rnd(900, 1900));
@@ -242,7 +256,13 @@ export class RoomManager {
       return;
     }
 
-    // 五子棋 / 四子连线 / 终极井字棋 / 海战对射
+    // 回合制棋类 + 记忆回响（回响的逐步 tap 靠 moveRaw→sync→botTick 链式驱动）
+    if (g === 'echo') {
+      const plan = botBrains.echoPlan(view(), room.botState);
+      if (plan) this.scheduleBot(room, () => this.moveRaw(room, seatIdx, plan.payload), plan.delay);
+      return;
+    }
+
     const shotDelay = g === 'battleship' ? rnd(500, 1100) : rnd(750, 1650);
     this.scheduleBot(room, () => {
       const v = view();
@@ -251,6 +271,10 @@ export class RoomManager {
       else if (g === 'connect4') payload = botBrains.connect4Move(v, seatIdx);
       else if (g === 'uttt') payload = botBrains.utttMove(v, seatIdx);
       else if (g === 'battleship') payload = botBrains.battleshipMove(v, seatIdx);
+      else if (g === 'reversi') payload = botBrains.reversiMove(v, seatIdx);
+      else if (g === 'dots') payload = botBrains.dotsMove(v, seatIdx);
+      else if (g === 'checkers') payload = botBrains.checkersMove(v, seatIdx);
+      else if (g === 'hex') payload = botBrains.hexMove(v, seatIdx);
       if (payload) this.moveRaw(room, seatIdx, payload);
     }, shotDelay);
   }
@@ -288,11 +312,18 @@ export class RoomManager {
     room.tickTimer = setInterval(() => {
       if (room.phase !== 'playing' || !room.state) return;
       const changed = room.engine.tick(room.state, Date.now());
+      // tick 驱动的终局（如打地鼠计时到）也要切房间相位
+      if (room.state.over && !room.overAt) {
+        room.phase = 'over';
+        room.overAt = Date.now();
+        room.rematch = [false, false];
+        this.stopTick(room);
+      }
       if (room.state.fx?.length) {
         this.emitAll(room, 'fx', { fx: room.state.fx });
         room.state.fx = [];
       }
-      if (changed) this.sync(room);
+      if (changed || room.phase === 'over') this.sync(room);
     }, 400);
   }
 

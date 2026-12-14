@@ -4,7 +4,7 @@ import { useLang } from './i18n';
 import { carryParams, gameUrl } from './net';
 import { Btn, cx, GameIcon, LangToggle, Otter, ThemeToggle } from './ui';
 
-const GAME_IDS = ['gomoku', 'connect4', 'uttt', 'battleship', 'memory', 'drawguess', 'reaction', 'puzzle'] as const;
+const GAME_IDS = ['gomoku', 'connect4', 'uttt', 'battleship', 'memory', 'drawguess', 'reaction', 'puzzle', 'reversi', 'dots', 'checkers', 'hex', 'mines', 'twentyfour', 'echo', 'whack', 'wordduel', 'rps'] as const;
 
 const META: Record<string, { minutes: number; turnBased: boolean }> = {
   gomoku: { minutes: 5, turnBased: true },
@@ -15,6 +15,16 @@ const META: Record<string, { minutes: number; turnBased: boolean }> = {
   drawguess: { minutes: 8, turnBased: false },
   reaction: { minutes: 2, turnBased: false },
   puzzle: { minutes: 3, turnBased: false },
+  reversi: { minutes: 8, turnBased: true },
+  dots: { minutes: 6, turnBased: true },
+  checkers: { minutes: 8, turnBased: true },
+  hex: { minutes: 6, turnBased: true },
+  mines: { minutes: 3, turnBased: false },
+  twentyfour: { minutes: 5, turnBased: false },
+  echo: { minutes: 5, turnBased: true },
+  whack: { minutes: 2, turnBased: false },
+  wordduel: { minutes: 6, turnBased: false },
+  rps: { minutes: 3, turnBased: false },
 };
 
 export default function Lobby() {

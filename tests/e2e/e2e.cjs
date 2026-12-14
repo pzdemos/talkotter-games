@@ -357,7 +357,7 @@ const PLAYERS = { gomoku: playGomoku, connect4: playConnect4, uttt: playUTTT, ba
     const { ctx, page } = await newPage(browser);
     await page.goto(BASE, { waitUntil: 'networkidle' });
     const cards = await page.locator('.game-card-hover').count();
-    check('lobby: 8 game cards', cards === 8, `got ${cards}`);
+    check('lobby: 18 game cards', cards === 18, `got ${cards}`);
     await page.getByRole('button', { name: 'Toggle theme' }).click(); await sleep(400);
     check('lobby: dark toggle', await page.evaluate(() => document.documentElement.classList.contains('dark')));
     // 语言：钉死 en → 切 zh
@@ -397,7 +397,7 @@ const PLAYERS = { gomoku: playGomoku, connect4: playConnect4, uttt: playUTTT, ba
     const { ctx, page } = await newPage(browser, true);
     await page.goto(BASE, { waitUntil: 'networkidle' });
     await page.screenshot({ path: '/tmp/otter-mobile-lobby.png' });
-    check('mobile: lobby renders', (await page.locator('.game-card-hover').count()) === 8);
+    check('mobile: lobby renders', (await page.locator('.game-card-hover').count()) === 18);
     // 移动端建房 + 等待室
     await page.goto(`${BASE}/r/new?g=gomoku`, { waitUntil: 'networkidle' });
     await page.waitForSelector('text=Room code', { timeout: 15000 });

@@ -137,7 +137,7 @@ html.embed #root { padding-top: 0 !important; }
 
 /* reduce motion */
 @media (prefers-reduced-motion: reduce) {
-  .animate-fade-in, .animate-slide-up, .animate-msg-pop, .animate-pop-in,
+  .animate-fade-in, .animate-slide-up, .animate-msg-pop, .animate-pop-in, .animate-shake, .animate-pop-from-hole,
   .animate-pulse-slow, .animate-drop-in, .animate-stamp, .animate-float-y,
   .animate-flip, .game-card-hover {
     animation: none !important;

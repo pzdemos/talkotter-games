@@ -383,3 +383,368 @@ export function puzzleStep(view, mem) {
   if (solved) return { type: 'solve', tiles: pz.perm.slice() };
   return { type: 'progress', placed, moves: pz.moves };
 }
+
+// ============================================================
+// 黑白棋 · 位置权重 + 翻转数 + 一步送角惩罚
+// ============================================================
+import { flipsFor as rvFlips } from './games/reversi.mjs';
+import { legalMoves as ckMoves, eatsFrom as ckEats } from './games/checkers.mjs';
+import { solve24 } from './games/twentyfour.mjs';
+import { WORDS5 } from './games/wordduel.mjs';
+
+const RV_W = (() => {
+  const corner = 120, edge = 12, near = 4, bad = -24, x = -48, inner = 2;
+  const w = new Array(64).fill(inner);
+  const put = (list, v) => list.forEach(i => { w[i] = v; });
+  put([0, 7, 56, 63], corner);
+  put([1, 6, 8, 15, 48, 55, 57, 62], bad);       // C 位
+  put([9, 14, 49, 54], x);                        // X 位
+  for (let k = 2; k < 6; k++) { w[k] = edge; w[8 * k] = edge; w[8 * k + 7] = edge; w[56 + k] = edge; }
+  put([10, 13, 17, 22, 25, 30, 33, 38, 41, 46, 50, 53], near);
+  return w;
+})();
+
+export function reversiMove(view, seat) {
+  const me = seat + 1, foe = 3 - me;
+  const legal = [];
+  for (let i = 0; i < 64; i++) {
+    if (view.board[i] !== 0) continue;
+    const f = rvFlips(view.board, (i / 8) | 0, i % 8, me);
+    if (f) legal.push({ i, f });
+  }
+  if (!legal.length) return null;
+  let best = null, bestScore = -Infinity;
+  for (const { i, f } of legal) {
+    let s = RV_W[i] + f.length * 6 + rand(0, 8);
+    // 试落后对手能否抢角
+    const b2 = view.board.slice();
+    b2[i] = me;
+    for (const j of f) b2[j] = me;
+    for (const c of [0, 7, 56, 63]) {
+      if (b2[c] === 0 && rvFlips(b2, (c / 8) | 0, c % 8, foe)) { s -= 90; break; }
+    }
+    if (s > bestScore) { bestScore = s; best = { i }; }
+  }
+  return best;
+}
+
+// ============================================================
+// 点格棋 · 避免制造第 3 边盒（送格）；链长不重要时才让步
+// ============================================================
+export function dotsMove(view, seat) {
+  const cand = [];
+  const h = view.h, v = view.v;
+  for (let i = 0; i < h.length; i++) if (h[i] === null) cand.push({ t: 'h', i });
+  for (let i = 0; i < v.length; i++) if (v[i] === null) cand.push({ t: 'v', i });
+  if (!cand.length) return null;
+  const D = 4;
+  const sidesOf = (b) => {
+    const r = (b / D) | 0, c = b % D;
+    return [
+      { arr: h, i: r * D + c }, { arr: h, i: (r + 1) * D + c },
+      { arr: v, i: r * (D + 1) + c }, { arr: v, i: r * (D + 1) + c + 1 },
+    ];
+  };
+  const isDrawing = (e) => (e.arr === h ? h : v)[e.i] !== null;
+  // 画完后每个「恰好 3 边」的盒 = 送给对手 1 格
+  const boxCount3 = () => {
+    let n = 0;
+    for (let b = 0; b < D * D; b++) {
+      const sides = sidesOf(b).filter(isDrawing).length;
+      if (sides === 3) n++;
+    }
+    return n;
+  };
+  let best = null, bestScore = -Infinity;
+  for (const e of cand) {
+    // 模拟画这条边
+    (e.arr === h ? view.h : view.v)[e.i] = seat;
+    const gift = boxCount3();
+    (e.arr === h ? view.h : view.v)[e.i] = null;
+    let s = -gift * 500 + rand(0, 10);
+    if (gift === 0) s += 30; // 安全边优先
+    if (s > bestScore) { bestScore = s; best = e; }
+  }
+  return best;
+}
+
+// ============================================================
+// 跳棋 · minimax 深度 4（吃子延伸不计深）
+// ============================================================
+const CK_ME_VAL = (v) => (v >= 3 ? 160 : 100);
+const ckForward = (seat) => (seat === 0 ? -1 : 1);
+
+function ckApply(board, from, to) {
+  const v = board[from];
+  board[to] = v; board[from] = 0;
+  const dr = Math.abs(((to / 8) | 0) - ((from / 8) | 0));
+  if (dr === 2) {
+    const mid = ((((from / 8) | 0) + ((to / 8) | 0)) / 2) * 8 + (((from % 8) + (to % 8)) / 2);
+    board[mid] = 0;
+  }
+  const landR = (to / 8) | 0;
+  if (v === 1 && landR === 0) board[to] = 3;
+  if (v === 2 && landR === 7) board[to] = 4;
+  return dr === 2;
+}
+
+function ckEval(board, me) {
+  let s = 0;
+  for (let i = 0; i < 64; i++) {
+    const v = board[i];
+    if (!v) continue;
+    const seat = v === 1 || v === 3 ? 0 : 1;
+    let val = CK_ME_VAL(v);
+    if (v < 3) val += (7 - Math.abs(((i / 8) | 0) - (seat === 0 ? 0 : 7))) * 2; // 前进小奖励
+    s += seat === me ? val : -val;
+  }
+  return s;
+}
+
+function ckSearch(board, depth, alpha, beta, me, turn, mustFrom) {
+  const mv = ckMoves(board, turn, mustFrom);
+  const all = [...mv.eats, ...mv.slides];
+  if (!all.length) return turn === me ? -50000 - depth : 50000 + depth;
+  if (depth <= 0 && !mv.eats.length) return ckEval(board, me);
+  let best = turn === me ? -Infinity : Infinity;
+  for (const m of all) {
+    const b2 = board.slice();
+    const wasEat = ckApply(b2, m.from, m.to);
+    const keep = wasEat && ckEats(b2, m.to).length > 0 && b2[m.to] < 3;
+    const val = ckSearch(b2, keep ? depth : depth - 1, alpha, beta, me, keep ? turn : 3 - turn, keep ? m.to : null);
+    if (turn === me) { best = Math.max(best, val); alpha = Math.max(alpha, val); }
+    else { best = Math.min(best, val); beta = Math.min(beta, val); }
+    if (beta <= alpha) break;
+  }
+  return best;
+}
+
+export function checkersMove(view, seat) {
+  const me = seat + 1;
+  const mv = ckMoves(view.board, seat, view.mustCont ?? null);
+  const all = [...mv.eats, ...mv.slides];
+  if (!all.length) return null;
+  let best = null, bestScore = -Infinity;
+  for (const m of all) {
+    const b2 = view.board.slice();
+    const wasEat = ckApply(b2, m.from, m.to);
+    const keep = wasEat && ckEats(b2, m.to).length > 0 && b2[m.to] < 3;
+    const val = ckSearch(b2, keep ? 4 : 3, -Infinity, Infinity, me, keep ? seat : 3 - seat, keep ? m.to : null) + rand(0, 3);
+    if (val > bestScore) { bestScore = val; best = m; }
+  }
+  return best;
+}
+
+// ============================================================
+// 六贯棋 · 双向 Dijkstra 最短路评估（落此格我的连通成本 / 对手成本）
+// ============================================================
+const HX_N = 9;
+const HX_DIRS = [[0, -1], [0, 1], [-1, 0], [1, 0], [-1, 1], [1, -1]];
+
+function hxDist(board, mark, extra) {
+  // cost: 己方格 0、空格 1、敌方格 Infinity；extra 为临时视作 mark 的格
+  const dist = new Array(HX_N * HX_N).fill(Infinity);
+  const pq = [];
+  for (let i = 0; i < HX_N * HX_N; i++) {
+    if (mark === 1 ? ((i / HX_N) | 0) === 0 : i % HX_N === 0) {
+      const v = board[i] === mark || i === extra ? 0 : board[i] === 0 ? 1 : Infinity;
+      if (v < Infinity) { dist[i] = v; pq.push([v, i]); }
+    }
+  }
+  const targetRow = (i) => (mark === 1 ? ((i / HX_N) | 0) === HX_N - 1 : i % HX_N === HX_N - 1);
+  while (pq.length) {
+    pq.sort((a, b) => a[0] - b[0]);
+    const [d, i] = pq.shift();
+    if (d > dist[i]) continue;
+    if (targetRow(i)) return d;
+    const r = (i / HX_N) | 0, c = i % HX_N;
+    for (const [dr, dc] of HX_DIRS) {
+      const rr = r + dr, cc = c + dc;
+      if (rr < 0 || rr >= HX_N || cc < 0 || cc >= HX_N) continue;
+      const j = rr * HX_N + cc;
+      const step = board[j] === mark || j === extra ? 0 : board[j] === 0 ? 1 : Infinity;
+      if (step === Infinity) continue;
+      if (d + step < dist[j]) { dist[j] = d + step; pq.push([d + step, j]); }
+    }
+  }
+  return Infinity;
+}
+
+export function hexMove(view, seat) {
+  const me = seat + 1, foe = 3 - me;
+  const cands = [];
+  for (let i = 0; i < HX_N * HX_N; i++) if (view.board[i] === 0) cands.push(i);
+  if (!cands.length) return null;
+  let best = null, bestScore = -Infinity;
+  const center = (i) => 8 - (Math.abs(((i / HX_N) | 0) - 4) + Math.abs((i % HX_N) - 4));
+  for (const i of cands) {
+    const mine = hxDist(view.board, me, i);
+    const theirs = hxDist(view.board, foe, i);
+    const s = -mine * 10 - theirs * 9 + center(i) + rand(0, 6);
+    if (s > bestScore) { bestScore = s; best = { i }; }
+  }
+  return best;
+}
+
+// ============================================================
+// 扫雷对决 · 确定性推理（数字格约束）+ 边界猜测，只读 revealed/flags
+// ============================================================
+export function minesPlan(view, mem) {
+  const N = view.N;
+  const NEI = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]];
+  // 每次广播重建队列（确定性推理，已执行的动作带来的状态变化自然反映在新队列里）
+  mem.q = [];
+  const safes = [], bombs = [];
+  for (let i = 0; i < N * N; i++) {
+    const cell = view.revealed[i];
+    if (!cell) continue;
+    let unknown = [], flagged = 0;
+    const r = (i / N) | 0, c = i % N;
+    for (const [dr, dc] of NEI) {
+      const rr = r + dr, cc = c + dc;
+      if (rr < 0 || rr >= N || cc < 0 || cc >= N) continue;
+      const j = rr * N + cc;
+      if (view.flags[j] !== null) flagged++;
+      else if (!view.revealed[j]) unknown.push(j);
+    }
+    if (flagged === cell.n && unknown.length) safes.push(...unknown);
+    if (flagged + unknown.length === cell.n && unknown.length) bombs.push(...unknown);
+  }
+  for (const i of [...new Set(bombs)]) if (view.flags[i] === null) mem.q.push({ i, act: 'flag' });
+  for (const i of [...new Set(safes)]) if (view.flags[i] === null) mem.q.push({ i, act: 'open' });
+  if (!mem.q.length) {
+    // 猜：优先边界未知格（邻数字，信息量高），否则任意
+    const edge = [], any = [];
+    for (let i = 0; i < N * N; i++) {
+      if (view.revealed[i] || view.flags[i] !== null) continue;
+      any.push(i);
+      const r = (i / N) | 0, c = i % N;
+      for (const [dr, dc] of NEI) {
+        const rr = r + dr, cc = c + dc;
+        if (rr < 0 || rr >= N || cc < 0 || cc >= N) continue;
+        if (view.revealed[rr * N + cc]) { edge.push(i); break; }
+      }
+    }
+    const pool = edge.length ? edge : any;
+    if (pool.length) mem.q.push({ i: pool[Math.floor(Math.random() * pool.length)], act: 'open' });
+  }
+  const next = mem.q.shift();
+  if (!next) return null;
+  return { delay: rand(380, 850), payload: next };
+}
+
+// ============================================================
+// 24 点对决 · 求解器 + 人类解题延迟（解不出就装思考到换题）
+// ============================================================
+export function twentyfourPlan(view, mem) {
+  const key = `${view.round}:${view.nums.join(',')}`;
+  if (mem.tfKey === key) return null; // 本轮已提交或无解已决定放弃
+  mem.tfKey = key;
+  const steps = solve24(view.nums);
+  if (!steps) return null;
+  return { delay: rand(4000, 9000), payload: { steps } };
+}
+
+// ============================================================
+// 记忆回响 · 服务端真值复述 + 3% 手滑（perfect 跳过手滑，供测试/困难模式）
+// ============================================================
+export function echoPlan(view, mem, perfect = false) {
+  if (view.phase === 'recall') {
+    if (mem.tapAt === view.progress && mem.seqLen === view.seq.length) return null;
+    mem.tapAt = view.progress;
+    mem.seqLen = view.seq.length;
+    const correct = view.seq[view.progress];
+    const wrong = !perfect && Math.random() < 0.03 ? (correct + 1 + Math.floor(Math.random() * 3)) % 4 : correct;
+    return { delay: rand(500, 850), payload: { type: 'tap', i: wrong } };
+  }
+  if (view.phase === 'extend') {
+    if (mem.extLen === view.seq.length) return null;
+    mem.extLen = view.seq.length;
+    return { delay: rand(700, 1200), payload: { type: 'add', v: Math.floor(Math.random() * 4) } };
+  }
+  return null;
+}
+
+// ============================================================
+// 打地鼠对决 · 拟人反应 220-420ms，8% 挥空
+// ============================================================
+export function whackPlan(view, mem) {
+  const now = Date.now();
+  const alive = (view.moles || []).filter(m => m.hitBy === null && now < m.until);
+  if (!alive.length) return null;
+  if (mem.lastHit === alive[0].id) return null;
+  mem.lastHit = alive[0].id;
+  const target = Math.random() < 0.08 ? { id: 99999 } : alive[0]; // 偶发挥空
+  return { delay: rand(220, 420), payload: { id: target.id } };
+}
+
+// ============================================================
+// 猜词决斗 · 黑板约束过滤 + 字频打分（answer 不在视角，公平）
+// ============================================================
+export function wordduelPlan(view, seat, mem) {
+  if (view.over) return null;
+  if (view.tries[seat] >= view.maxTries) return null;
+  const key = `${view.guesses.length}`;
+  if (mem.wdKey === key) return null; // 本黑板已提交
+  mem.wdKey = key;
+  // 用全部黑板猜测过滤候选
+  let cands = WORDS5;
+  for (const g of view.guesses) {
+    cands = cands.filter(w => consistentWith(w, g.word, g.hints));
+  }
+  const pool = cands.length ? cands : WORDS5;
+  const best = rankByFreq(pool)[0] ?? pool[0];
+  if (!best) return null;
+  return { delay: rand(3000, 8000), payload: { word: best } };
+}
+
+function consistentWith(w, guess, hints) {
+  // 绿位必须相等；黄位字母必须在词中且不能在该位；灰位字母计数不超
+  const rest = {};
+  for (let i = 0; i < 5; i++) {
+    if (hints[i] === 2) { if (w[i] !== guess[i]) return false; }
+    else rest[guess[i]] = (rest[guess[i]] || 0) + 1;
+  }
+  for (let i = 0; i < 5; i++) {
+    if (hints[i] === 2) continue;
+    if (hints[i] === 1) {
+      if (w[i] === guess[i]) return false;
+      if (!rest[guess[i]]) return false;
+      rest[guess[i]]--;
+    }
+  }
+  return Object.values(rest).every(v => v === 0);
+}
+
+const LETTER_FREQ = [ [ 'a', 9 ], [ 'e', 10 ], [ 's', 8 ], [ 'r', 7 ], [ 'o', 7 ], [ 't', 6 ], [ 'i', 6 ], [ 'l', 6 ], [ 'n', 6 ], [ 'c', 5 ], [ 'u', 4 ], [ 'd', 4 ], [ 'y', 4 ], [ 'p', 4 ], [ 'm', 4 ], [ 'h', 4 ], [ 'g', 3 ], [ 'b', 3 ], [ 'f', 3 ], [ 'k', 2 ], [ 'w', 2 ], [ 'v', 2 ] ];
+const FREQ = Object.fromEntries(LETTER_FREQ);
+
+function rankByFreq(pool) {
+  const score = (w) => [...new Set(w)].reduce((n, ch) => n + (FREQ[ch] ?? 1), 0);
+  return [...pool].sort((a, b) => score(b) - score(a));
+}
+
+// ============================================================
+// 猜拳天梯 · 一阶马尔可夫预测 + 克制；早期/40% 纯随机
+// ============================================================
+export function rpsHand(view, seat, mem) {
+  const opp = 1 - seat;
+  if (view.hands[seat] !== null) return null; // 已出拳
+  const hist = view.history;
+  if (hist.length < 3 || Math.random() < 0.4) return { delay: rand(800, 2200), payload: { hand: Math.floor(Math.random() * 3) } };
+  // 统计对手上一手 → 本手的转移
+  const trans = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  for (let k = 1; k < hist.length; k++) {
+    const prev = hist[k - 1].hands[opp], next = hist[k].hands[opp];
+    if (prev !== null && next !== null) trans[prev][next]++;
+  }
+  const prev = hist[hist.length - 1].hands[opp];
+  if (prev === null) return { delay: rand(800, 2200), payload: { hand: Math.floor(Math.random() * 3) } };
+  const row = trans[prev];
+  const total = row[0] + row[1] + row[2];
+  if (!total) return { delay: rand(800, 2200), payload: { hand: Math.floor(Math.random() * 3) } };
+  let pred = 0;
+  for (let h = 1; h < 3; h++) if (row[h] > row[pred]) pred = h;
+  // 克制 pred：pred 出什么我出 (pred+1)%3
+  return { delay: rand(800, 2200), payload: { hand: (pred + 1) % 3 } };
+}

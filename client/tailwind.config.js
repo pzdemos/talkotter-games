@@ -41,6 +41,9 @@ export default {
         'stamp': 'stampIn 0.5s cubic-bezier(0.2, 0.9, 0.3, 1) both',
         'float-y': 'floatY 5s ease-in-out infinite',
         'flip': 'flipIn 0.5s cubic-bezier(0.22, 1.25, 0.36, 1) both',
+        'shake': 'shakeX 0.5s ease-in-out both',
+        'pop-from-hole': 'popFromHole 0.28s cubic-bezier(0.22, 1.4, 0.36, 1) both',
+        'pulse-slow': 'pulseSlow 2.6s ease-in-out infinite',
       },
       keyframes: {
         fadeIn: {
@@ -78,6 +81,21 @@ export default {
         flipIn: {
           '0%': { transform: 'rotateY(180deg)' },
           '100%': { transform: 'rotateY(0deg)' },
+        },
+        shakeX: {
+          '0%, 100%': { transform: 'translateX(0)' },
+          '20%': { transform: 'translateX(-7px)' },
+          '40%': { transform: 'translateX(6px)' },
+          '60%': { transform: 'translateX(-4px)' },
+          '80%': { transform: 'translateX(3px)' },
+        },
+        popFromHole: {
+          '0%': { transform: 'translateY(70%) scale(0.7)', opacity: '0' },
+          '100%': { transform: 'translateY(0) scale(1)', opacity: '1' },
+        },
+        pulseSlow: {
+          '0%, 100%': { opacity: '0.25' },
+          '50%': { opacity: '0.6' },
         },
       },
     },
