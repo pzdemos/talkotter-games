@@ -1,0 +1,20 @@
+[Unit]
+Description=OtterPlay — two-player games suite (TalkOtter)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/talkotter-games
+ExecStart=/usr/bin/node server/index.mjs
+Environment=PORT=3910
+Environment=HOST=127.0.0.1
+Restart=always
+RestartSec=3
+# 安全基线
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/talkotter-games
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,146 @@
+/* ============================================================
+   OtterPlay · 水獭旅馆 v2 设计令牌（与 chat-client 同源）
+   一句话气质：雪夜温泉旅馆的桌上游戏角——暖纸、汤烟绿、琥珀双釉。
+   ============================================================ */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@font-face {
+  font-family: 'Quicksand';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('/fonts/quicksand-var.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Outfit';
+  font-style: normal;
+  font-weight: 500 900;
+  font-display: swap;
+  src: url('/fonts/outfit-var.woff2') format('woff2');
+}
+
+/* 汤烟绿 primary 色阶（chat-client index.css 同值） */
+:root {
+  --cp-50: 238 246 241;
+  --cp-100: 220 235 226;
+  --cp-200: 185 215 198;
+  --cp-300: 143 191 165;
+  --cp-400: 100 168 132;
+  --cp-500: 62 142 109;
+  --cp-600: 50 116 88;
+  --cp-700: 42 94 73;
+  --cp-800: 35 77 60;
+  --cp-900: 29 63 49;
+
+  /* 对座双釉：座位 0 = 汤烟绿，座位 1 = 琥珀（chat-client 破冰卡敌我配色） */
+  --seat0: var(--cp-500);
+  --seat1: #d97706;
+  --seat0-soft: rgba(62, 142, 109, 0.14);
+  --seat1-soft: rgba(217, 119, 6, 0.14);
+
+  /* 暖纸 / 暖炭 页面底 */
+  --page: #f5f0e8;
+  --page-dark: #211e19;
+  --card-dark: #2a261f;
+  --ink-gold: rgba(185, 138, 46, 0.55);
+}
+
+html, body {
+  height: 100%;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  touch-action: manipulation;
+}
+body {
+  background: var(--page);
+  color: #44403c;
+}
+html.dark body {
+  background: var(--page-dark);
+  color: #d6d3d1;
+}
+
+html { color-scheme: light; }
+html.dark { color-scheme: dark; }
+
+/* 纸感噪点（桌面端，同 chat-client） */
+@media (hover: hover) and (pointer: fine) {
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: 2147483647;
+    pointer-events: none;
+    opacity: 0.022;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  html.dark body::after { opacity: 0.05; }
+}
+
+/* 暖滚动条 */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #d6d3d1; border-radius: 3px; }
+.dark ::-webkit-scrollbar-thumb { background: #57534e; }
+::selection { background: rgba(62, 142, 109, 0.22); }
+
+/* 按钮暖影质感（chat-client 同款） */
+.btn-lodge {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 4px 14px rgba(58, 54, 46, 0.16);
+  transition: transform 0.15s cubic-bezier(0.2, 0.9, 0.3, 1), box-shadow 0.15s;
+}
+.btn-lodge:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 2px 6px rgba(58, 54, 46, 0.14);
+}
+
+/* 金色发丝线：仪式感只给重点（胜利面板顶、房卡顶） */
+.gold-hairline { position: relative; }
+.gold-hairline::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 24px;
+  right: 24px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--ink-gold), transparent);
+}
+
+/* 游戏卡 hover 微浮（moment-card-hover 同款手感） */
+.game-card-hover {
+  transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
+}
+.game-card-hover:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.1), 0 4px 12px -4px rgba(0, 0, 0, 0.06);
+  border-color: rgba(62, 142, 109, 0.25);
+}
+
+/* 座位色工具（棋子/舰队/翻牌归属贯穿色） */
+.seat-0 { color: rgb(62 142 109); }
+.seat-1 { color: #d97706; }
+
+/* 焦点环（宪法第 6 条） */
+:focus-visible {
+  outline: 2px solid rgb(62 142 109);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* 嵌入模式（将来 iframe 进聊天端）：隐藏外壳 chrome */
+html.embed header.site-header,
+html.embed footer.site-footer { display: none; }
+html.embed body { background: transparent; }
+html.embed #root { padding-top: 0 !important; }
+
+/* reduce motion */
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in, .animate-slide-up, .animate-msg-pop, .animate-pop-in,
+  .animate-pulse-slow, .animate-drop-in, .animate-stamp, .animate-float-y,
+  .animate-flip, .game-card-hover {
+    animation: none !important;
+    transition: none !important;
+  }
+}

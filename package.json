@@ -1,0 +1,17 @@
+{
+  "name": "talkotter-games",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "OtterPlay — two-player games suite for TalkOtter (socket-authoritative, server + client)",
+  "scripts": {
+    "start": "node server/index.mjs",
+    "test": "node --test tests/",
+    "build": "npm --prefix client run build",
+    "deploy": "bash scripts/deploy.sh"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "socket.io": "^4.7.5"
+  }
+}

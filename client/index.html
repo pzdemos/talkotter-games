@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en" class="light">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" href="/otter/face.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#F5F0E8" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#211E19" media="(prefers-color-scheme: dark)" />
+    <title>OtterPlay · Two-Player Games</title>
+    <meta name="description" content="Play beautiful two-player games with a friend: Gomoku, Connect Four, Battleship, Memory, Draw & Guess and more. Made by TalkOtter." />
+    <script>
+      // 无闪烁主题初始化（chat-client 同款 class 约定）
+      (function () {
+        try {
+          var t = localStorage.getItem('otterplay:theme');
+          if (!t) t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+          var el = document.documentElement;
+          el.classList.remove('light', 'dark');
+          el.classList.add(t);
+          if (new URLSearchParams(location.search).get('embed') === '1') el.classList.add('embed');
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
