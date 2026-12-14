@@ -16,6 +16,10 @@
 
 引擎接口：`create({first})` / `move(state, seat, payload)` / `view(state, seat)` / `tick(state, now)`；`over = {winner|null}` 统一终局。
 
+## 关键坑（联调实录·续）
+- **URL 参数滚雪球**：`?g=` 是建房指令，建房完成后必须从 URL 剥掉，只留白名单（embed/lang）——否则退出大厅再点游戏卡会拼出 `/r/new?g=a?g=b?g=c` 坏链。`carryParams()` 白名单 + `gameUrl(id, carry)` 用 & 正确合并。
+- **海战 seat1 视角 shots 未重排**：view() 里 shots 数组不按座位重排的话，B 的「敌方海域」显示的是自己盘子上的炮痕（A 的弹着点被 B 当成已射过而永久禁用）。per-seat view 必须重排一切有方向性的数组：`shots: [own, enemy]`。E2E 的「seat1 hit=0」诊断信号直接定位了它。
+
 ## 关键坑（联调实录）
 - **tokens.css 漏写 `@tailwind` 三指令** → 整站工具类不生成（CSS 只有 2.9KB），页面裸奔。构建产物 CSS 体积是检验信号。
 - **socket 广播的引用陷阱**：每次广播数据都是新对象/新数组，React effect 千万不能按引用比较来决定「重置本地状态」——滑块竞速的本地解算被反复重置。用值稳定的锚（如 `startAt`）。

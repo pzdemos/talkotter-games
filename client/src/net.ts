@@ -36,6 +36,19 @@ export function loadSeat(code: string): { token: string; seat: Seat } | null {
   }
 }
 
+// 跨页携带的参数白名单：只保留 embed/lang；g（建房指令）与 n（昵称）用完即弃，
+// 否则会像滚雪球一样拼成 /r/new?g=a?g=b?g=c 这种坏链
+export function carryParams(): string {
+  const sp = new URLSearchParams(location.search);
+  const keep = new URLSearchParams();
+  for (const k of ['embed', 'lang']) {
+    const v = sp.get(k);
+    if (v) keep.set(k, v);
+  }
+  const s = keep.toString();
+  return s ? `?${s}` : '';
+}
+
 export interface RoomSession {
   state: RoomState | null;
   error: 'not-found' | 'full' | 'unknown-game' | null;
@@ -108,7 +121,7 @@ export function useRoomSession(code: string | null, opts: { createGame?: string;
       send('room:create', { gameId: createGame, name }).then((r) => {
         if (r.error) return setError(r.error === 'unknown-game' ? 'unknown-game' : 'not-found');
         saveSeat(r.code, r.token, r.seat);
-        history.replaceState(null, '', `/r/${r.code}${location.search}`);
+        history.replaceState(null, '', `/r/${r.code}${carryParams()}`);
         boundRef.current = true;
       });
     } else if (code) {
@@ -132,7 +145,7 @@ export function useRoomSession(code: string | null, opts: { createGame?: string;
   const leave = useCallback(() => {
     socket.emit('room:leave');
     if (code) localStorage.removeItem(TOKEN_KEY(code));
-    location.href = `/${location.search}`;
+    location.href = `/${carryParams()}`;
   }, [code]);
 
   return {
@@ -151,8 +164,10 @@ export function useRoomSession(code: string | null, opts: { createGame?: string;
 }
 
 // 快捷创建大厅入口用：点游戏卡 → 跳到 /r/new?g=<id>，RoomPage 统一处理建房
-export function gameUrl(gameId: string) {
-  return `/r/new?g=${gameId}`;
+// carry 是 carryParams() 的结果（?embed=1&lang=zh 或空），正确合并为 & 连接
+export function gameUrl(gameId: string, carry = '') {
+  const q = carry.startsWith('?') ? carry.slice(1) : carry;
+  return `/r/new?g=${gameId}${q ? '&' + q : ''}`;
 }
 
 export function roomLink(code: string) {

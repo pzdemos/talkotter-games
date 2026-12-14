@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { useLang } from './i18n';
-import { useRoomSession, type RoomState, type Seat, socket } from './net';
+import { useRoomSession, carryParams, type RoomState, type Seat, socket } from './net';
 import { Btn, cx, fireSeatConfetti, GameIcon, Otter, PawPrint, RulesDrawer, SeatDot } from './ui';
 import { GAME_COMPONENTS } from './games';
 
@@ -9,7 +9,11 @@ const POKE_STICKERS = ['hi', 'lol', 'wow', 'love', 'sad', 'ok'];
 
 function loadName(): string {
   const fromUrl = new URLSearchParams(location.search).get('n');
-  if (fromUrl) return fromUrl.slice(0, 16);
+  if (fromUrl) {
+    const name = fromUrl.slice(0, 16);
+    localStorage.setItem('otterplay:name', name); // URL 昵称持久化，便于 carryParams 剥掉 n
+    return name;
+  }
   const saved = localStorage.getItem('otterplay:name');
   if (saved) return saved;
   return '';
@@ -60,7 +64,7 @@ function ErrorCard({ message }: { message: string }) {
     <div className="rounded-3xl border border-stone-200/90 dark:border-stone-700/70 bg-white dark:bg-stone-800/95 p-8 shadow-sm">
       <div className="flex justify-center mb-3"><Otter name="sad" size={56} /></div>
       <p className="text-[14px] leading-relaxed text-stone-600 dark:text-stone-300">{message}</p>
-      <Link to={`/${location.search}`} className="mt-5 inline-block">
+      <Link to={`/${carryParams()}`} className="mt-5 inline-block">
         <Btn kind="ghost">{t('backLobby')}</Btn>
       </Link>
     </div>
@@ -90,7 +94,7 @@ function RoomLive({
       <header className="border-b border-stone-200/70 dark:border-stone-700/60 bg-white/70 dark:bg-stone-900/40 backdrop-blur-md">
         <div className="mx-auto max-w-3xl px-3 sm:px-4 h-13 py-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <Link to={`/${location.search}`} aria-label="lobby" className="shrink-0 flex h-9 w-9 items-center justify-center rounded-full border border-stone-200 dark:border-stone-700 text-stone-400 hover:text-primary-600 transition-colors">
+            <Link to={`/${carryParams()}`} aria-label="lobby" className="shrink-0 flex h-9 w-9 items-center justify-center rounded-full border border-stone-200 dark:border-stone-700 text-stone-400 hover:text-primary-600 transition-colors">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
             </Link>
             <span className="flex items-center gap-1.5 text-primary-600 dark:text-primary-300 shrink-0">
@@ -145,7 +149,7 @@ function RoomCodeChip({ code }: { code: string }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(`${location.origin}/r/${code}${location.search}`);
+      await navigator.clipboard.writeText(`${location.origin}/r/${code}${carryParams()}`);
     } catch {
       /* 剪贴板不可用就忽略 */
     }
@@ -219,7 +223,7 @@ function WaitingRoom({ state, name, setName }: { state: RoomState; name: string;
   const joined = state.presence[0] && state.presence[1];
 
   const share = async () => {
-    const url = `${location.origin}/r/${state.code}${location.search}`;
+    const url = `${location.origin}/r/${state.code}${carryParams()}`;
     const nav = navigator as Navigator & { share?: (d: ShareData) => Promise<void> };
     if (nav.share) {
       try { await nav.share({ title: t('brand'), text: t('heroSub'), url }); return; } catch { /* 用户取消 */ }

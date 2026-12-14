@@ -62,8 +62,9 @@ export default {
     return { ok: true, result };
   },
   view(st, seat) {
-    // 全量状态 + 盘面按视角裁剪：自己的盘全知，对手盘只见炮痕与已沉舰
-    return { ...st, boards: [st.boards[seat], maskedBoard(st, 1 - seat)] };
+    // 全量状态 + 按视角重排：boards/shots 的 [0]=自己的盘，[1]=对手的盘
+    // shots 不重排的话，seat1 的客户端会拿到自己盘子上的炮痕，敌方海域被错误禁用
+    return { ...st, boards: [st.boards[seat], maskedBoard(st, 1 - seat)], shots: [st.shots[seat], st.shots[1 - seat]] };
   },
 };
 

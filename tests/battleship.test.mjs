@@ -99,3 +99,24 @@ test('randomFleet never overlaps and fits board', () => {
     }
   }
 });
+
+test('view remaps shots per seat: [own, enemy]', () => {
+  const s = bs.create();
+  const f = fleet([
+    { id: 0, r: 0, c: 0, dir: 0 },
+    { id: 1, r: 1, c: 0, dir: 0 },
+    { id: 2, r: 2, c: 0, dir: 0 },
+    { id: 3, r: 3, c: 0, dir: 0 },
+    { id: 4, r: 4, c: 0, dir: 0 },
+  ]);
+  bs.move(s, 0, { type: 'place', ships: f });
+  bs.move(s, 1, { type: 'place', ships: f });
+  s.turn = 0;
+  bs.move(s, 0, { r: 9, c: 9 }); // A 打 B 盘 (9,9) miss
+  const v0 = bs.view(s, 0);
+  assert.equal(v0.shots[0][9][9], 0, 'own board untouched');
+  assert.equal(v0.shots[1][9][9], 1, 'enemy board has my miss');
+  const v1 = bs.view(s, 1);
+  assert.equal(v1.shots[0][9][9], 1, 'my board carries incoming miss');
+  assert.equal(v1.shots[1][9][9], 0, 'enemy board shows no marks of mine');
+});

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useLang } from './i18n';
-import { gameUrl } from './net';
+import { carryParams, gameUrl } from './net';
 import { Btn, cx, GameIcon, LangToggle, Otter, ThemeToggle } from './ui';
 
 const GAME_IDS = ['gomoku', 'connect4', 'uttt', 'battleship', 'memory', 'drawguess', 'reaction', 'puzzle'] as const;
@@ -29,7 +29,7 @@ export default function Lobby() {
       setCodeErr(true);
       return;
     }
-    nav(`/r/${c}${location.search}`);
+    nav(`/r/${c}${carryParams()}`);
   };
 
   return (
@@ -73,7 +73,7 @@ export default function Lobby() {
           {GAME_IDS.map((id, i) => (
             <button
               key={id}
-              onClick={() => nav(`${gameUrl(id)}${location.search}`)}
+              onClick={() => nav(gameUrl(id, carryParams()))}
               className={cx(
                 'game-card-hover animate-slide-up group text-left rounded-2xl border border-stone-200/90 dark:border-stone-700/70',
                 'bg-white dark:bg-stone-800/95 p-4 sm:p-5 shadow-sm focus-visible:outline-primary-500',
